@@ -1,34 +1,46 @@
-import { useEffect } from 'react';
-import { View, Text, Button, StyleSheet, Alert } from 'react-native';
-import * as WebBrowser from 'expo-web-browser';
-import * as Google from 'expo-auth-session/providers/google';
+import { useEffect, useState } from 'react';
+import { View, Text, Button, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
 import { getFirebaseAuth } from '../../lib/firebase';
 
-WebBrowser.maybeCompleteAuthSession();
-
 export default function Login() {
-  const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-    clientId: process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID,
-  });
+  const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
-    if (response?.type === 'success') {
-      const idToken = response.params.id_token;
+    GoogleSignin.configure({
+      webClientId: process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID,
+    });
+  }, []);
+
+  async function onSignIn() {
+    setSigningIn(true);
+    try {
+      await GoogleSignin.hasPlayServices();
+      const result = await GoogleSignin.signIn();
+      const idToken = result.data?.idToken;
+      if (!idToken) {
+        throw new Error('No ID token returned from Google Sign-In.');
+      }
       const credential = GoogleAuthProvider.credential(idToken);
-      signInWithCredential(getFirebaseAuth(), credential).catch((err) => {
-        Alert.alert('Sign-in failed', err.message);
-      });
-    } else if (response?.type === 'error') {
-      Alert.alert('Sign-in failed', response.error?.message ?? 'Unknown error');
+      await signInWithCredential(getFirebaseAuth(), credential);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      Alert.alert('Sign-in failed', message);
+    } finally {
+      setSigningIn(false);
     }
-  }, [response]);
+  }
 
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Tutor App</Text>
       <Text style={styles.subtitle}>Find the right tutor, or teach on your own schedule.</Text>
-      <Button title="Sign in with Google" disabled={!request} onPress={() => promptAsync()} />
+      {signingIn ? (
+        <ActivityIndicator />
+      ) : (
+        <Button title="Sign in with Google" onPress={onSignIn} />
+      )}
     </View>
   );
 }
